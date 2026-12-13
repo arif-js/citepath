@@ -1,5 +1,9 @@
 # AGENTS.md
 
+<!-- agent-protocol:start -->
+> **Maintainer notes.** If a `STATUS.md` file exists in this folder, read it before any change and update it before you finish. It holds private working notes and is not part of this repository: never commit it, and never copy from it into tracked files.
+<!-- agent-protocol:end -->
+
 Instructions for AI coding agents (Codex, Claude Code, Gemini CLI, and others) working in this repository. `CLAUDE.md` and `GEMINI.md` import this file; keep shared rules here.
 
 ## Project

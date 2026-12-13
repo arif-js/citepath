@@ -1,22 +1,19 @@
 name: Release
 
-# Push a tag like v0.1.0 to build and test, publish the package to npm with
-# provenance, and publish a GitHub Release with the same tarball, the MCPB
-# bundles (citepath-<version>.mcpb for Claude Desktop, and
-# citepath-<version>.smithery.mcpb for Smithery), and SHA-256 checksums.
+# Push a version tag (e.g. v0.1.5) or run manually via workflow_dispatch to verify,
+# publish to npm via OIDC Trusted Publishing, create the GitHub Release with tarball +
+# Claude Desktop .mcpb bundle + checksums, and publish server.json to the Official MCP Registry.
 #
-# npm publishing uses trusted publishing (OIDC): npm trusts this workflow
-# (arif-js/citepath, release.yml) as configured in the citepath package
-# settings on npmjs.com, so no npm token is stored anywhere.
-#
-# Finally, the mcp-registry job publishes server.json to the MCP Registry (see mcp-registry.yml).
+# npm Trusted Publisher:
+#   package: citepath · owner: arif-js · repo: citepath · workflow: release.yml
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
-  contents: write # create the GitHub Release
-  id-token: write # npm trusted publishing, provenance, and MCP Registry login
+  contents: write # create GitHub Release
+  id-token: write # npm Trusted Publishing + MCP Registry OIDC
 
 jobs:
   release:
@@ -28,36 +25,62 @@ jobs:
           node-version: '24'
           cache: npm
           registry-url: 'https://registry.npmjs.org'
+
+      - name: Check version sync
+        id: meta
+        run: |
+          pkg_version="$(node -p "require('./package.json').version")"
+          srv_version="$(node -p "require('./server.json').version")"
+          srv_pkg_version="$(node -p "require('./server.json').packages[0].version")"
+          if [ "$pkg_version" != "$srv_version" ] || [ "$pkg_version" != "$srv_pkg_version" ]; then
+            echo "::error::package.json ($pkg_version) and server.json ($srv_version / $srv_pkg_version) versions must match."
+            exit 1
+          fi
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "v${pkg_version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} must match package.json version v${pkg_version}."
+            exit 1
+          fi
+          echo "version=${pkg_version}" >> "$GITHUB_OUTPUT"
+          echo "tag=v${pkg_version}" >> "$GITHUB_OUTPUT"
+
       - run: npm ci
-      - name: Check the tag matches package.json
-        run: |
-          test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
-      - name: Check server.json matches the tag
-        run: |
-          test "v$(node -p "require('./server.json').version")" = "${GITHUB_REF_NAME}"
       - run: npm run lint
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
       - run: npm run test:e2e
       - run: npm run eval:fixtures
+
       - name: Package
         run: |
           npm pack
           npm run mcpb
           sha256sum citepath-*.tgz citepath-*.mcpb > SHA256SUMS
           cat SHA256SUMS
-      - name: Publish to npm
-        # Trusted publishing needs npm 11.5.1 or later.
+
+      - name: Publish to npm via OIDC Trusted Publisher
         run: |
-          npm install -g npm@^11.5.1
-          npm --version
-          npm publish citepath-*.tgz --provenance --access public
-      - name: Publish GitHub Release
+          version="${{ steps.meta.outputs.version }}"
+          if npm view "citepath@${version}" version >/dev/null 2>&1; then
+            echo "citepath@${version} is already on npm; skipping npm publish."
+          else
+            npm install -g npm@^11.5.1
+            npm --version
+            npm publish citepath-*.tgz --provenance --access public
+          fi
+
+      - name: Create GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" citepath-*.tgz citepath-*.mcpb SHA256SUMS --title "$GITHUB_REF_NAME" --generate-notes
+        run: |
+          tag="${{ steps.meta.outputs.tag }}"
+          if ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" citepath-*.tgz citepath-*.mcpb SHA256SUMS --title "$tag" --generate-notes
+          fi
 
   mcp-registry:
     needs: release
+    permissions:
+      contents: read
+      id-token: write
     uses: ./.github/workflows/mcp-registry.yml

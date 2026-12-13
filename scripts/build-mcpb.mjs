@@ -1,9 +1,7 @@
-// Packs dist/ and the production dependencies into two bundles. Run `npm run build` first. Needs
-// network access for `npm ci`, and the zip command.
+// Packs dist/ and the production dependencies into a Claude Desktop MCPB bundle.
+// Run `npm run build` first. Needs network access for `npm ci`.
 //
 // - citepath-<version>.mcpb: follows the MCPB spec; attached to GitHub releases for Claude Desktop.
-// - citepath-<version>.smithery.mcpb: the same files, but manifest.tools carries each tool's full
-//   definition, which Smithery requires and the MCPB validator rejects. Publish this one to Smithery.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -14,7 +12,6 @@ const root = process.cwd();
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 const stage = path.join(root, '.mcpb-build');
 const output = path.join(root, `citepath-${pkg.version}.mcpb`);
-const smitheryOutput = path.join(root, `citepath-${pkg.version}.smithery.mcpb`);
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
 
@@ -60,15 +57,5 @@ execFileSync(npx, [...mcpb, 'validate', path.join(stage, 'manifest.json')], { st
 fs.rmSync(output, { force: true });
 execFileSync(npx, [...mcpb, 'pack', stage, output], { stdio: 'inherit' });
 
-// Smithery variant: replace manifest.json at the archive root with the full-tools manifest.
-const smitheryManifestDir = path.join(stage, '.smithery');
-fs.mkdirSync(smitheryManifestDir);
-fs.writeFileSync(
-  path.join(smitheryManifestDir, 'manifest.json'),
-  `${JSON.stringify(mcpbManifest(pkg, tools, { fullTools: true }), null, 2)}\n`
-);
-fs.copyFileSync(output, smitheryOutput);
-execFileSync('zip', ['-q', '-j', smitheryOutput, path.join(smitheryManifestDir, 'manifest.json')]);
-
 fs.rmSync(stage, { recursive: true, force: true });
-process.stderr.write(`Wrote ${path.relative(root, output)} and ${path.relative(root, smitheryOutput)}\n`);
+process.stderr.write(`Wrote ${path.relative(root, output)}\n`);

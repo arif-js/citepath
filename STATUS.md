@@ -35,6 +35,11 @@ _Last updated: 2026-12-23 by Claude (Claude Code)_
 
 ## Session log
 
+### 2026-12-23 · Claude (Claude Code) · Release skill sync
+- Changed: synced the `release-mcp-package` skill from the workspace master. The Glama step now says to check the build steps for a fixed npm version. Updated the GitHub description and topics.
+- Release: 0.2.0 is live on npm, GitHub, the MCP Registry and Glama. The Glama build step was still installing `citepath@0.1.3`; it now installs 0.2.0.
+- Verified: `sync_kits.sh --check` is clean. Docs only, no code change.
+
 ### 2026-12-23 · Claude (Claude Code) · Release 0.2.0
 - Changed: bumped `package.json`, `package-lock.json` and `server.json` (both fields) to 0.2.0, with Arif's approval. Ships the HTML parser replacement and limits below. Minor bump because `content_selector` no longer accepts jQuery extras.
 - Verified: lint, typecheck, build, unit and integration tests, e2e, eval and production audit.

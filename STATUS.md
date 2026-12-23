@@ -35,6 +35,10 @@ _Last updated: 2026-12-23 by Claude (Claude Code)_
 
 ## Session log
 
+### 2026-12-23 · Claude (Claude Code) · Security dependency updates
+- Changed: Combines Dependabot PRs #3, #4 and #5, which edit the same lockfile. Updates vite, tinypool and vitest 5.
+- Verified: typecheck, build and all tests pass; `npm audit` reports 0 vulnerabilities. No version bump: only dev tools changed.
+
 ### 2026-12-23 · Claude (Claude Code) · Release skill sync
 - Changed: synced the `release-mcp-package` skill from the workspace master. The Glama step now says to check the build steps for a fixed npm version. Updated the GitHub description and topics.
 - Release: 0.2.0 is live on npm, GitHub, the MCP Registry and Glama. The Glama build step was still installing `citepath@0.1.3`; it now installs 0.2.0.

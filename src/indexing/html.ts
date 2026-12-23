@@ -1,8 +1,10 @@
-import * as cheerio from 'cheerio';
+import { selectAll } from 'css-select';
+import { parse } from 'parse5';
+import { adapter } from 'parse5-htmlparser2-tree-adapter';
 import { normalizeText } from '../utils/encoding.js';
 import type { Block, ParsedDocument } from './blocks.js';
 
-/** Structural view of domhandler nodes (cheerio does not re-export their types). */
+/** Structural view of the domhandler nodes the tree adapter builds. */
 interface DomNode {
   type: string;
   name?: string;
@@ -10,6 +12,26 @@ interface DomNode {
   attribs?: Record<string, string>;
   children?: DomNode[];
   parent?: DomNode | null;
+  prev?: DomNode | null;
+  next?: DomNode | null;
+}
+
+/**
+ * Bounds on untrusted markup. Extraction recurses, and several parser and layout steps cost
+ * depth × size, so a small hostile page could otherwise hang or crash a sync. Browsers cap
+ * nesting at 512 too; real pages stay far below both limits.
+ */
+export const HTML_LIMITS = { maxDepth: 512, maxElements: 300_000 } as const;
+
+/** Deepest list indent and quote prefix written out; deeper levels keep their text. */
+const MAX_RENDERED_NESTING = 10;
+
+/** The page's markup exceeds HTML_LIMITS. A limit failure, never evidence of removal. */
+export class HtmlLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'HtmlLimitError';
+  }
 }
 
 export interface HtmlDocument extends ParsedDocument {
@@ -86,6 +108,68 @@ const INLINE_TAGS = new Set([
 
 const HEADING = /^h([1-6])$/;
 
+/**
+ * Parses a page, giving up as soon as it exceeds HTML_LIMITS. Also returns every link target in
+ * document order, including those inside <template> (declarative shadow DOM), which CSS selectors skip.
+ */
+function parseBounded(html: string): { document: DomNode; hrefs: string[] } {
+  let depth = 0;
+  let elements = 0;
+  const treeAdapter: typeof adapter = {
+    ...adapter,
+    createElement(...args) {
+      if (++elements > HTML_LIMITS.maxElements) {
+        throw new HtmlLimitError(`page has more than ${HTML_LIMITS.maxElements} HTML elements`);
+      }
+      return adapter.createElement(...args);
+    },
+    onItemPush() {
+      if (++depth > HTML_LIMITS.maxDepth) throw tooDeep();
+    },
+    onItemPop() {
+      depth--;
+    },
+  };
+  const root = parse(html, { treeAdapter }) as unknown as DomNode;
+  // Misnested formatting tags are moved after the fact, so check the finished tree as well.
+  const hrefs: string[] = [];
+  const stack: Array<[DomNode, number]> = [[root, 0]];
+  while (stack.length > 0) {
+    const [node, level] = stack.pop()!;
+    if (level > HTML_LIMITS.maxDepth) throw tooDeep();
+    if (node.name === 'a' && node.attribs?.href !== undefined) hrefs.push(node.attribs.href);
+    const children = node.children ?? [];
+    for (let i = children.length - 1; i >= 0; i--) {
+      if (children[i]!.children) stack.push([children[i]!, level + 1]);
+    }
+  }
+  return { document: root, hrefs };
+}
+
+function tooDeep(): HtmlLimitError {
+  return new HtmlLimitError(`page nests HTML elements more than ${HTML_LIMITS.maxDepth} levels deep`);
+}
+
+/** Descendants of a node that match a CSS selector, in document order. */
+function select(selector: string, root: DomNode): DomNode[] {
+  // Start from one element: a long list of start nodes is deduplicated in quadratic time.
+  const start = root.type === 'root' ? (root.children ?? []) : [root];
+  return (selectAll(selector, start as never) as unknown as DomNode[]).filter((n) => n !== root);
+}
+
+/** Detaches nodes with one pass per parent (one-by-one removal is quadratic in siblings). */
+function removeAll(nodes: DomNode[]): void {
+  const removed = new Set(nodes);
+  for (const parent of new Set(nodes.map((n) => n.parent))) {
+    if (!parent?.children) continue;
+    parent.children = parent.children.filter((c) => !removed.has(c));
+    parent.children.forEach((child, i, all) => {
+      child.prev = all[i - 1] ?? null;
+      child.next = all[i + 1] ?? null;
+    });
+  }
+}
+
 function isHiddenByStyle(node: DomNode): boolean {
   const style = node.attribs?.style?.replace(/\s+/g, '').toLowerCase() ?? '';
   return style.includes('display:none') || style.includes('visibility:hidden');
@@ -147,10 +231,8 @@ function headingAnchor(node: DomNode): string | undefined {
   // <section id="x"><h2>…</h2> pattern: the heading is the container's first content element.
   // Empty anchor targets before it (Sphinx: <span id="tut-x"></span>) do not count as content.
   const parent = node.parent;
-  const siblings = parent?.children ?? [];
   let emptyTarget: string | undefined;
-  for (let i = siblings.indexOf(node) - 1; i >= 0; i--) {
-    const sibling = siblings[i]!;
+  for (let sibling = node.prev; sibling; sibling = sibling.prev) {
     const hasText =
       sibling.type === 'text' ? Boolean(sibling.data?.trim()) : Boolean(rawText(sibling).trim());
     if (hasText) return emptyTarget; // Content before the heading: only adjacent empty targets count.
@@ -172,7 +254,7 @@ function listText(list: DomNode, depth: number): string {
         .join(' ')
     );
     const marker = ordered ? `${index++}.` : '-';
-    lines.push(`${'  '.repeat(depth)}${marker} ${own}`);
+    lines.push(`${'  '.repeat(Math.min(depth, MAX_RENDERED_NESTING))}${marker} ${own}`);
     for (const nested of item.children ?? []) {
       if (nested.name === 'ul' || nested.name === 'ol') lines.push(listText(nested, depth + 1));
     }
@@ -203,7 +285,7 @@ function tableText(table: DomNode): string {
   return rows.join('\n');
 }
 
-function extractBlocks(root: DomNode): Block[] {
+function extractBlocks(root: DomNode, quoteDepth = 0): Block[] {
   const blocks: Block[] = [];
   let inline = '';
 
@@ -251,7 +333,7 @@ function extractBlocks(root: DomNode): Block[] {
         return;
       }
       case 'pre': {
-        const code = rawText(node).replace(/^\n+|\s+$/g, '');
+        const code = rawText(node).replace(/^\n+/, '').trimEnd();
         if (code) blocks.push({ kind: 'code', text: `\`\`\`${codeLanguage(node)}\n${code}\n\`\`\`` });
         return;
       }
@@ -274,9 +356,12 @@ function extractBlocks(root: DomNode): Block[] {
         return;
       }
       case 'blockquote': {
-        const inner = extractBlocks(node)
-          .map((b) => b.text)
-          .join('\n\n');
+        const quoted = extractBlocks(node, quoteDepth + 1);
+        if (quoteDepth >= MAX_RENDERED_NESTING) {
+          for (const block of quoted) blocks.push(block);
+          return;
+        }
+        const inner = quoted.map((b) => b.text).join('\n\n');
         if (inner.trim()) {
           blocks.push({
             kind: 'quote',
@@ -322,40 +407,38 @@ function resolveHttpUrl(href: string | undefined, base: string): string | undefi
  * - headings keep their element id as the deep-link anchor; code is kept verbatim.
  */
 export function parseHtml(html: string, pageUrl: string, options: ParseHtmlOptions = {}): HtmlDocument {
-  const $ = cheerio.load(normalizeText(html));
-  const baseHref = $('base[href]').first().attr('href');
-  const base = resolveHttpUrl(baseHref, pageUrl) ?? pageUrl;
+  const { document, hrefs } = parseBounded(normalizeText(html));
+  const first = (selector: string) => select(selector, document)[0];
+  const metaContent = (name: string) => first(`meta[name="${name}" i]`)?.attribs?.content;
+
+  const base = resolveHttpUrl(first('base[href]')?.attribs?.href, pageUrl) ?? pageUrl;
 
   const links = new Set<string>();
-  $('a[href]').each((_, el) => {
-    const resolved = resolveHttpUrl($(el).attr('href'), base);
+  for (const href of hrefs) {
+    const resolved = resolveHttpUrl(href, base);
     if (resolved) links.add(resolved);
-  });
+  }
 
-  const canonicalUrl = resolveHttpUrl($('link[rel~="canonical"]').first().attr('href'), base);
-  const robots = [
-    $('meta[name="robots" i]').attr('content') ?? '',
-    $('meta[name="citepath" i]').attr('content') ?? '',
-  ].join(',');
+  const canonicalUrl = resolveHttpUrl(first('link[rel~="canonical"]')?.attribs?.href, base);
+  const robots = [metaContent('robots') ?? '', metaContent('citepath') ?? ''].join(',');
   const noindex = /\bnoindex\b/i.test(robots);
-  const metaDescription = $('meta[name="description" i]').attr('content')?.trim();
+  const metaDescription = metaContent('description')?.trim();
 
-  const pageTitle = collapse($('title').first().text());
-  $(REMOVE_EVERYWHERE).remove();
+  const title = first('title');
+  const pageTitle = title ? collapse(rawText(title)) : '';
+  removeAll(select(REMOVE_EVERYWHERE, document));
 
-  let main = options.contentSelector ? $(options.contentSelector).first() : $([]);
-  if (main.length === 0) main = $('main').first();
-  if (main.length === 0) main = $('article').first();
-  if (main.length === 0) main = $('[role="main"]').first();
-  const usingBody = main.length === 0;
-  if (usingBody) main = $('body').first();
-  if (main.length === 0) main = $.root();
+  const main =
+    (options.contentSelector ? first(options.contentSelector) : undefined) ??
+    first('main') ??
+    first('article') ??
+    first('[role="main"]');
+  const root = main ?? first('body') ?? document;
 
-  main.find(REMOVE_IN_MAIN).remove();
-  if (usingBody) main.find('header').remove();
+  removeAll(select(REMOVE_IN_MAIN, root));
+  if (!main) removeAll(select('header', root));
 
-  const root = main.get(0) as unknown as DomNode | undefined;
-  const blocks = root ? extractBlocks(root) : [];
+  const blocks = extractBlocks(root);
   const firstH1 = blocks.find((b) => b.kind === 'heading' && b.level === 1)?.headingText;
   const textLength = blocks.reduce((n, b) => n + (b.kind === 'heading' ? 0 : b.text.length), 0);
 

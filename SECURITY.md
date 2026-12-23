@@ -20,7 +20,7 @@ Citepath runs on your machine, fetches documentation you configure, and serves s
 - **The crawler stays in bounds:**
   - it refuses loopback, private, link-local, and cloud-metadata addresses unless a source opts in, checked after DNS resolution and on every redirect;
   - it stays inside the configured scope;
-  - it enforces size, time, redirect, and decompression limits.
+  - it enforces size, time, redirect, decompression, and HTML nesting limits.
 - **Local sources cannot escape their root** through `..` paths or symlinks.
 - **The local API listens on loopback by default.** It checks the Host and Origin headers, sends no CORS headers, and requires a bearer token for any other interface.
 - **Logs contain no document text or secrets.**

@@ -107,6 +107,21 @@ describe('Website adapter', () => {
       expect(adapter.discovery.complete).toBe(true);
     });
 
+    it('reports a page with hostile nesting, indexes the rest, and marks discovery incomplete', async () => {
+      server.set('/docs/api.html', {
+        status: 200,
+        headers: { 'Content-Type': 'text/html' },
+        body: '<div>'.repeat(100_000),
+      });
+      const adapter = adapterFor({ discovery: 'crawl' });
+      const outcomes = await collect(adapter);
+      const failure = byKind(outcomes, 'failed').find((f) => f.location === loc('/docs/api.html'));
+      expect(failure).toMatchObject({ classification: 'permanent' });
+      expect(failure?.reason).toMatch(/levels deep/);
+      expect(byKind(outcomes, 'document').map((d) => d.location)).toContain(loc('/docs/auth.html'));
+      expect(adapter.discovery.complete).toBe(false);
+    });
+
     it('extracts clean passages with anchors and canonical URLs', async () => {
       const docs = byKind(await collect(adapterFor({ discovery: 'crawl' })), 'document');
       const api = docs.find((d) => d.location === loc('/docs/api.html'))!;

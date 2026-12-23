@@ -171,8 +171,11 @@ describe('hostile markup', () => {
     expect(code.endsWith(' b\n```')).toBe(true);
   });
 
-  it('handles very many headings and removed siblings', () => {
+  it('handles very many headings', () => {
     expect(parse('<h2>t</h2>'.repeat(100_000)).blocks).toHaveLength(100_000);
+  });
+
+  it('handles very many removed siblings', () => {
     expect(parse(`${'<nav>x</nav>'.repeat(100_000)}<p>kept</p>`).blocks.map((b) => b.text)).toEqual(['kept']);
   });
 

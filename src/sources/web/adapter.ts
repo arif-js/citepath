@@ -1,7 +1,7 @@
 import type { Dispatcher } from 'undici';
 import { CRAWL_DEFAULTS, MIN_PAGE_TEXT_CHARS } from '../../config/defaults.js';
 import type { WebSourceConfig } from '../../config/schema.js';
-import { parseHtml } from '../../indexing/html.js';
+import { HtmlLimitError, parseHtml } from '../../indexing/html.js';
 import { parseMarkdownPage } from '../../indexing/markdown.js';
 import { buildDocument } from '../../indexing/passages.js';
 import { AsyncQueue } from '../../utils/async-queue.js';
@@ -420,9 +420,22 @@ export class WebSourceAdapter implements SourceAdapter {
       };
     }
 
-    const parsed = isMarkdown
-      ? parseMarkdownPage(result.body, result.finalUrl)
-      : parseHtml(result.body, result.finalUrl, { contentSelector: this.config.content_selector });
+    let parsed: ReturnType<typeof parseHtml>;
+    try {
+      parsed = isMarkdown
+        ? parseMarkdownPage(result.body, result.finalUrl)
+        : parseHtml(result.body, result.finalUrl, { contentSelector: this.config.content_selector });
+    } catch (err) {
+      if (!(err instanceof HtmlLimitError)) throw err;
+      // Its links were never read, so discovery is incomplete: nothing may be removed.
+      return {
+        outcomes: [
+          { kind: 'failed', location: knownLocation, classification: 'permanent', reason: err.message },
+        ],
+        links: [],
+        fetched: false,
+      };
+    }
     const links = parsed.links;
     const finalKey = this.normalize(result.finalUrl);
     const canonical =

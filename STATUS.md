@@ -2,7 +2,7 @@
 
 > Working state for agents. Read at the start of every session, update before you finish (session protocol: `../../../../AGENTS.md`). Lifecycle and deployment facts (track, live URL, host, published version) live in `../../../STATUS.md`, row **cite-path**. Durable rules live in `AGENTS.md`.
 
-_Last updated: 2026-12-13 by Claude (Cowork)_
+_Last updated: 2026-12-23 by Claude (Claude Code)_
 
 ## Snapshot
 
@@ -34,6 +34,12 @@ _Last updated: 2026-12-13 by Claude (Cowork)_
 - None recorded.
 
 ## Session log
+
+### 2026-12-23 · Claude (Claude Code) · HTML parser replaced, limits added
+- Changed: `src/indexing/html.ts` uses `parse5` 8 and `css-select` 7 instead of `cheerio` (its old `parse5` and `domutils` have high severity advisories, no fixed cheerio exists). Pages over 512 levels deep or 300,000 elements are reported as failed and keep their stored version. Removed quadratic steps. Added `.github/dependabot.yml`.
+- Behavior: `content_selector` takes standard CSS only; jQuery extras such as `:eq()` and `:first` no longer work.
+- Verified: lint, typecheck, build, unit and integration tests (253), e2e (6), eval; `npm audit --omit=dev` is clean. Output is identical to 0.1.4 on 25 HTML files, 12 of them real docs pages.
+- Follow ups: release 0.1.5 when Arif approves.
 
 ### 2026-12-13 · Claude (Cowork) · Agent setup
 - Changed: created this `STATUS.md` from git history and `Web & Others/STATUS.md`; other agent files touched: AGENTS.md.

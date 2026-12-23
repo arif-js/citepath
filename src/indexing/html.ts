@@ -21,7 +21,7 @@ interface DomNode {
  * depth × size, so a small hostile page could otherwise hang or crash a sync. Browsers cap
  * nesting at 512 too; real pages stay far below both limits.
  */
-export const HTML_LIMITS = { maxDepth: 512, maxElements: 500_000 } as const;
+export const HTML_LIMITS = { maxDepth: 512, maxElements: 300_000 } as const;
 
 /** Deepest list indent and quote prefix written out; deeper levels keep their text. */
 const MAX_RENDERED_NESTING = 10;
@@ -152,7 +152,9 @@ function tooDeep(): HtmlLimitError {
 
 /** Descendants of a node that match a CSS selector, in document order. */
 function select(selector: string, root: DomNode): DomNode[] {
-  return selectAll(selector, (root.children ?? []) as never) as unknown as DomNode[];
+  // Start from one element: a long list of start nodes is deduplicated in quadratic time.
+  const start = root.type === 'root' ? (root.children ?? []) : [root];
+  return (selectAll(selector, start as never) as unknown as DomNode[]).filter((n) => n !== root);
 }
 
 /** Detaches nodes with one pass per parent (one-by-one removal is quadratic in siblings). */

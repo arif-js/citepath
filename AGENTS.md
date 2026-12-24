@@ -17,7 +17,7 @@ Citepath is an open-source, self-hosted retrieval tool for documentation of any 
 The MVP is implemented and tested. Stack: TypeScript on Node.js ≥ 22.16 (native ESM), SQLite FTS5 through the built-in `node:sqlite`, Vitest, Biome, `@modelcontextprotocol/sdk`, MIT license. Decisions are recorded in `docs/design.md` → "Key decisions"; only post-1.0 semantic retrieval remains open.
 
 - Do not resolve an open decision on your own, including implicitly through the schema or file layout. Propose options with trade-offs and wait.
-- The index schema (`src/store/migrations.ts`, currently v3) is unreleased until the first tagged release. Existing local indexes still upgrade through migrations, so add a new migration for schema changes rather than editing an existing one.
+- The index schema (`src/store/migrations.ts`) is released: people have indexes made by published versions. For any schema change add a new migration. Never edit an existing one.
 
 ## Code map
 

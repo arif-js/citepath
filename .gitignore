@@ -31,3 +31,7 @@ npm-debug.log*
 # MCPB bundle
 .mcpb-build/
 *.mcpb
+
+# Private maintainer notes, never committed
+/STATUS.md
+/.agents/skills/release-mcp-package/

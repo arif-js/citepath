@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="https://raw.githubusercontent.com/arif-js/citepath/main/docs/assets/icon.png" alt="Citepath icon: a page with a path leading to a map pin" width="112" height="112" />
+
 # Citepath
 
 **Self-hosted search over your documentation, with citations, for AI assistants and apps.**

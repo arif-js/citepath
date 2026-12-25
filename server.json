@@ -9,6 +9,13 @@
   },
   "websiteUrl": "https://github.com/arif-js/citepath#readme",
   "version": "0.2.0",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/arif-js/citepath/main/docs/assets/icon.png",
+      "mimeType": "image/png",
+      "sizes": ["512x512"]
+    }
+  ],
   "packages": [
     {
       "registryType": "npm",

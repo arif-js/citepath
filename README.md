@@ -14,6 +14,7 @@ Index docs websites and local folders, then let Claude, Cursor, or any MCP clien
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![MCP](https://img.shields.io/badge/MCP-server-8A2BE2)](https://modelcontextprotocol.io)
 [![Node](https://img.shields.io/node/v/citepath)](https://nodejs.org)
+[![GitHub stars](https://img.shields.io/github/stars/arif-js/citepath?style=social)](https://github.com/arif-js/citepath)
 
 [Quick start](#quick-start) · [Demo](#demo) · [Why not RAG?](#why-not-rag-or-web-search) · [Commands](#commands) · [Docs](#documentation) · [Contributing](#contributing)
 
@@ -124,6 +125,12 @@ Global options: `--json`, `--quiet`, `--config <file>`, `--data-dir <dir>`. See 
 ## Contributing
 
 Contributions are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md), open an [issue](https://github.com/arif-js/citepath/issues) before a larger feature, and report security problems privately as described in [SECURITY.md](SECURITY.md).
+
+## Support
+
+If Citepath helped you, please consider giving it a star on GitHub.
+
+Found a bug or have a suggestion? Open an [issue](https://github.com/arif-js/citepath/issues).
 
 ## License
 
